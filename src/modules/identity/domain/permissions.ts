@@ -16,6 +16,8 @@ export const Permission = {
   AuditView: 'audit:view',
   IntegrationOperate: 'integration:operate',
   StudyGuide: 'study:guide',
+  MaterialClassify: 'material:classify',
+  MaterialView: 'material:view',
 } as const;
 
 export type PermissionCode = (typeof Permission)[keyof typeof Permission];

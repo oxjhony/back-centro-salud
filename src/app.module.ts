@@ -10,6 +10,7 @@ import { PgNotificationStore } from './infrastructure/database/repositories/pg-n
 import { PgAuditLog, PgIntegrationLog } from './infrastructure/database/repositories/pg-operation-logs';
 import { PgResourceRepository } from './infrastructure/database/repositories/pg-resource.repository';
 import { PgSearchIndex } from './infrastructure/database/repositories/pg-search.index';
+import { PgMaterialRepository } from './infrastructure/database/repositories/pg-materials';
 import { PgStudyMaterial } from './infrastructure/database/repositories/pg-study-material';
 import { PgTaxonomyRepository } from './infrastructure/database/repositories/pg-taxonomy.repository';
 import { PgUserRepository } from './infrastructure/database/repositories/pg-user.repository';
@@ -51,6 +52,17 @@ import { AUDIT_LOG, INTEGRATION_LOG } from './modules/operations/ports';
 import { FILE_STORAGE, RESOURCE_REPOSITORY } from './modules/resources/application/ports';
 import { ResourcesService } from './modules/resources/application/resources.service';
 import { PublicResourcesController, ResourcesController } from './modules/resources/http/resources.controller';
+import { AzureOpenAiClassifier } from './infrastructure/ai/azure-openai.classifier';
+import { AzureOpenAiModel } from './infrastructure/ai/azure-openai.model';
+import {
+  MATERIAL_CLASSIFIER,
+  MATERIAL_REPOSITORY,
+  MATERIAL_SOURCE,
+  MaterialsController,
+  MaterialsService,
+  NoMaterialClassifier,
+} from './modules/materials/materials';
+import { MoodleSnapshotSource } from './modules/materials/moodle-snapshot.source';
 import { SEARCH_INDEX, SearchController } from './modules/search/search';
 import {
   LANGUAGE_MODEL,
@@ -111,6 +123,7 @@ class ConfigModule {}
     MoodleAdminController,
     SearchController,
     StudyGuideController,
+    MaterialsController,
     OperationsAdminController,
   ],
   providers: [
@@ -126,6 +139,7 @@ class ConfigModule {}
     CoursesService,
     LmsLinkService,
     StudyGuideService,
+    MaterialsService,
 
     // Adaptadores de persistencia
     { provide: USER_REPOSITORY, useClass: PgUserRepository },
@@ -137,6 +151,7 @@ class ConfigModule {}
     { provide: COURSE_REPOSITORY, useClass: PgCourseRepository },
     { provide: SEARCH_INDEX, useClass: PgSearchIndex },
     { provide: STUDY_MATERIAL, useClass: PgStudyMaterial },
+    { provide: MATERIAL_REPOSITORY, useClass: PgMaterialRepository },
     { provide: AUDIT_LOG, useClass: PgAuditLog },
     { provide: INTEGRATION_LOG, useClass: PgIntegrationLog },
 
@@ -152,8 +167,20 @@ class ConfigModule {}
       useFactory: (config: AppConfig) =>
         new MoodleWsGateway(config.moodle.baseUrl, config.moodle.token, config.moodle.timeoutMs),
     },
-    // Sin modelo configurado, la guia responde con los extractos del material. Azure OpenAI entra aqui.
-    { provide: LANGUAGE_MODEL, useClass: NoLanguageModel },
+    // Azure OpenAI redacta las respuestas de la guia; sin configurarlo, responde con los extractos.
+    {
+      provide: LANGUAGE_MODEL,
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) => (config.ai ? new AzureOpenAiModel(config.ai) : new NoLanguageModel()),
+    },
+    // La misma IA propone la clasificación del material; sin ella, solo se aplican las reglas.
+    {
+      provide: MATERIAL_CLASSIFIER,
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) => (config.ai ? new AzureOpenAiClassifier(config.ai) : new NoMaterialClassifier()),
+    },
+    // Copia del aula analizada en la semana 7, mientras no haya acceso al Moodle institucional.
+    { provide: MATERIAL_SOURCE, useClass: MoodleSnapshotSource },
     {
       provide: FILE_STORAGE,
       inject: [APP_CONFIG],

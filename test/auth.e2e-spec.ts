@@ -78,7 +78,7 @@ describe('Autenticación, sesión y perfil', () => {
       const response = await (await h.as('gestor')).get('/auth/me').expect(200);
       expect(response.body.user).toMatchObject({
         roles: ['ACADEMIC_MANAGER'],
-        permissions: ['content:submit', 'course:manage', 'resource:manage'],
+        permissions: ['content:submit', 'course:manage', 'material:classify', 'material:view', 'resource:manage'],
       });
     });
 
@@ -213,7 +213,7 @@ describe('Autenticación, sesión y perfil', () => {
       ]);
       expect(response.body.find((r) => r.name === 'VISITOR').assignable).toBe(false);
       expect(response.body.find((r) => r.name === 'TECHNICAL_ADMIN').permissions).toEqual(['audit:view', 'integration:operate']);
-      expect(response.body.find((r) => r.name === 'STUDENT').permissions).toEqual(['study:guide']);
+      expect(response.body.find((r) => r.name === 'STUDENT').permissions).toEqual(['material:view', 'study:guide']);
     });
 
     it('el administrador asigna un rol, surte efecto en la sesión abierta y queda en la bitácora', async () => {

@@ -10,6 +10,8 @@ import { LocalIdentityProvider } from '../../src/infrastructure/identity/local-i
 import { FakeMoodleGateway } from '../../src/infrastructure/moodle/fake-moodle.gateway';
 import { MOODLE_GATEWAY } from '../../src/modules/courses/application/ports';
 import { IDENTITY_PROVIDER } from '../../src/modules/identity/application/ports';
+import { MATERIAL_CLASSIFIER, NoMaterialClassifier } from '../../src/modules/materials/materials';
+import { LANGUAGE_MODEL, NoLanguageModel } from '../../src/modules/study-guide/study-guide';
 
 export const PASSWORD = 'clave-de-prueba';
 
@@ -77,6 +79,11 @@ export async function createHarness(): Promise<Harness> {
     .useValue(moodle)
     .overrideProvider(IDENTITY_PROVIDER)
     .useValue(new LocalIdentityProvider(identities, PASSWORD))
+    // Las pruebas nunca llaman a Azure: la guia responde con los extractos.
+    .overrideProvider(LANGUAGE_MODEL)
+    .useValue(new NoLanguageModel())
+    .overrideProvider(MATERIAL_CLASSIFIER)
+    .useValue(new NoMaterialClassifier())
     .compile();
 
   const app = moduleRef.createNestApplication({ logger: false });
