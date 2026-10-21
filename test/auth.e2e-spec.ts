@@ -199,7 +199,7 @@ describe('Autenticación, sesión y perfil', () => {
   });
 
   describe('administración de cuentas (H-03)', () => {
-    it('los siete roles del modelo existen, con sus permisos', async () => {
+    it('los siete roles del modelo y el de estudiante existen, con sus permisos', async () => {
       const response = await (await h.as('admin')).get('/admin/roles').expect(200);
       expect(response.body.map((r) => r.name)).toEqual([
         'VISITOR',
@@ -209,9 +209,11 @@ describe('Autenticación, sesión y perfil', () => {
         'ACADEMIC_MANAGER',
         'FUNCTIONAL_ADMIN',
         'TECHNICAL_ADMIN',
+        'STUDENT',
       ]);
       expect(response.body.find((r) => r.name === 'VISITOR').assignable).toBe(false);
       expect(response.body.find((r) => r.name === 'TECHNICAL_ADMIN').permissions).toEqual(['audit:view', 'integration:operate']);
+      expect(response.body.find((r) => r.name === 'STUDENT').permissions).toEqual(['study:guide']);
     });
 
     it('el administrador asigna un rol, surte efecto en la sesión abierta y queda en la bitácora', async () => {

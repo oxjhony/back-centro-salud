@@ -15,6 +15,7 @@ export const Permission = {
   TaxonomyManage: 'taxonomy:manage',
   AuditView: 'audit:view',
   IntegrationOperate: 'integration:operate',
+  StudyGuide: 'study:guide',
 } as const;
 
 export type PermissionCode = (typeof Permission)[keyof typeof Permission];
@@ -28,6 +29,7 @@ export const RoleName = {
   AcademicManager: 'ACADEMIC_MANAGER',
   FunctionalAdmin: 'FUNCTIONAL_ADMIN',
   TechnicalAdmin: 'TECHNICAL_ADMIN',
+  Student: 'STUDENT',
 } as const;
 
 /** Rol que recibe toda cuenta al entrar por primera vez. */

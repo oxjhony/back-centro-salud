@@ -4,6 +4,7 @@ import { Contenidos1791000000003 } from './1791000000003-Contenidos';
 import { Incrementos1791000000004 } from './1791000000004-Incrementos';
 import { Editorial1791000000005 } from './1791000000005-Editorial';
 import { Operacion1791000000006 } from './1791000000006-Operacion';
+import { GuiaEstudio1791000000007 } from './1791000000007-GuiaEstudio';
 
 /**
  * Esquema del modelo de datos v3 (documentos/centro_virtual_salud_publica_modelo_datosV3.json).
@@ -16,4 +17,5 @@ export const MIGRATIONS = [
   Incrementos1791000000004,
   Editorial1791000000005,
   Operacion1791000000006,
+  GuiaEstudio1791000000007,
 ];

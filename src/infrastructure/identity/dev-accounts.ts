@@ -23,4 +23,6 @@ export const DEV_ACCOUNTS: DevAccount[] = [
   { subject: 'dev-gestor', email: 'gestor@cvsp.local', displayName: 'Gloria Gestora', role: 'ACADEMIC_MANAGER' },
   { subject: 'dev-admin', email: 'admin@cvsp.local', displayName: 'Fabiola Funcional', role: 'FUNCTIONAL_ADMIN' },
   { subject: 'dev-tecnico', email: 'tecnico@cvsp.local', displayName: 'Tomás Técnico', role: 'TECHNICAL_ADMIN' },
+  { subject: 'dev-estudiante', email: 'estudiante@cvsp.local', displayName: 'Sofía Estudiante', role: 'STUDENT' },
+  { subject: 'dev-estudiante2', email: 'estudiante2@cvsp.local', displayName: 'Esteban Estudiante', role: 'STUDENT' },
 ];

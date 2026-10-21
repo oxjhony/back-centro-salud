@@ -85,7 +85,7 @@ export class PgUserRepository extends PgRepository implements UserRepository {
                           FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
                          WHERE rp.role_id = r.id), '{}') AS permissions
          FROM roles r
-        ORDER BY array_position(ARRAY['VISITOR','REGISTERED','AUTHOR','REVIEWER','ACADEMIC_MANAGER','FUNCTIONAL_ADMIN','TECHNICAL_ADMIN']::varchar[], r.name)`,
+        ORDER BY array_position(ARRAY['VISITOR','REGISTERED','AUTHOR','REVIEWER','ACADEMIC_MANAGER','FUNCTIONAL_ADMIN','TECHNICAL_ADMIN','STUDENT']::varchar[], r.name)`,
       [NON_ASSIGNABLE_ROLES],
     );
   }

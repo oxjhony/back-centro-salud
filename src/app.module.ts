@@ -10,6 +10,7 @@ import { PgNotificationStore } from './infrastructure/database/repositories/pg-n
 import { PgAuditLog, PgIntegrationLog } from './infrastructure/database/repositories/pg-operation-logs';
 import { PgResourceRepository } from './infrastructure/database/repositories/pg-resource.repository';
 import { PgSearchIndex } from './infrastructure/database/repositories/pg-search.index';
+import { PgStudyMaterial } from './infrastructure/database/repositories/pg-study-material';
 import { PgTaxonomyRepository } from './infrastructure/database/repositories/pg-taxonomy.repository';
 import { PgUserRepository } from './infrastructure/database/repositories/pg-user.repository';
 import { BULK_ACCOUNTS } from './infrastructure/identity/bulk-accounts';
@@ -51,6 +52,13 @@ import { FILE_STORAGE, RESOURCE_REPOSITORY } from './modules/resources/applicati
 import { ResourcesService } from './modules/resources/application/resources.service';
 import { PublicResourcesController, ResourcesController } from './modules/resources/http/resources.controller';
 import { SEARCH_INDEX, SearchController } from './modules/search/search';
+import {
+  LANGUAGE_MODEL,
+  NoLanguageModel,
+  STUDY_MATERIAL,
+  StudyGuideController,
+  StudyGuideService,
+} from './modules/study-guide/study-guide';
 import { TAXONOMY_REPOSITORY, TaxonomyService } from './modules/taxonomy/application/taxonomy.service';
 import { CatalogsController, TaxonomyAdminController } from './modules/taxonomy/http/taxonomy.controller';
 import { APP_CONFIG, AppConfig, loadConfig } from './shared/config';
@@ -102,6 +110,7 @@ class ConfigModule {}
     PublicCoursesController,
     MoodleAdminController,
     SearchController,
+    StudyGuideController,
     OperationsAdminController,
   ],
   providers: [
@@ -116,6 +125,7 @@ class ConfigModule {}
     ResourcesService,
     CoursesService,
     LmsLinkService,
+    StudyGuideService,
 
     // Adaptadores de persistencia
     { provide: USER_REPOSITORY, useClass: PgUserRepository },
@@ -126,6 +136,7 @@ class ConfigModule {}
     { provide: RESOURCE_REPOSITORY, useClass: PgResourceRepository },
     { provide: COURSE_REPOSITORY, useClass: PgCourseRepository },
     { provide: SEARCH_INDEX, useClass: PgSearchIndex },
+    { provide: STUDY_MATERIAL, useClass: PgStudyMaterial },
     { provide: AUDIT_LOG, useClass: PgAuditLog },
     { provide: INTEGRATION_LOG, useClass: PgIntegrationLog },
 
@@ -141,6 +152,8 @@ class ConfigModule {}
       useFactory: (config: AppConfig) =>
         new MoodleWsGateway(config.moodle.baseUrl, config.moodle.token, config.moodle.timeoutMs),
     },
+    // Sin modelo configurado, la guia responde con los extractos del material. Azure OpenAI entra aqui.
+    { provide: LANGUAGE_MODEL, useClass: NoLanguageModel },
     {
       provide: FILE_STORAGE,
       inject: [APP_CONFIG],
