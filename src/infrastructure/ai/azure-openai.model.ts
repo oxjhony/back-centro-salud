@@ -23,7 +23,8 @@ Reglas:
 - Si las fuentes no alcanzan para responder, dilo con claridad y sugiere qué material revisar.
 - Cita las fuentes con su número entre corchetes, por ejemplo [1] o [2].
 - Escribe en español de Colombia, con lenguaje claro y cercano, en texto plano: sin Markdown, sin asteriscos ni almohadillas.
-- Separa las ideas en párrafos cortos. Para listas, empieza cada línea con un guion.`;
+- Separa las ideas en párrafos cortos. Para listas, empieza cada línea con un guion.
+- Si no recibes fuentes: si el mensaje es un saludo, un agradecimiento o una duda sobre cómo usar la guía, responde con calidez y brevedad e invita a preguntar por un tema de salud pública del portal. Si es una pregunta de contenido, di que no encontraste ese tema en el material publicado y sugiere reformularlo; no la respondas con conocimiento general ni cites fuentes.`;
 
 const TASKS: Record<GuideMode, string> = {
   ask: 'Responde la pregunta del estudiante en dos o tres párrafos cortos.',
@@ -67,7 +68,7 @@ export class AzureOpenAiModel implements LanguageModel {
     const body = await postResponses(this.url, this.settings, this.logger, {
       model: this.settings.model,
       instructions: `${RULES}\n\nTarea: ${TASKS[input.mode]}`,
-      input: `Fuentes:\n\n${sources}\n\nMensaje del estudiante: ${input.question}`,
+      input: `Fuentes:\n\n${sources || '(ninguna: no hay material publicado que coincida)'}\n\nMensaje del estudiante: ${input.question}`,
       reasoning: { effort: this.settings.reasoningEffort },
       max_output_tokens: 2000,
       store: false,

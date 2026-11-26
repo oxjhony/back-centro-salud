@@ -54,6 +54,7 @@ import { ResourcesService } from './modules/resources/application/resources.serv
 import { PublicResourcesController, ResourcesController } from './modules/resources/http/resources.controller';
 import { AzureOpenAiClassifier } from './infrastructure/ai/azure-openai.classifier';
 import { AzureOpenAiModel } from './infrastructure/ai/azure-openai.model';
+import { BedrockDocumentAnswerer, BedrockDocumentSearch } from './infrastructure/ai/bedrock-documents';
 import {
   MATERIAL_CLASSIFIER,
   MATERIAL_REPOSITORY,
@@ -63,6 +64,12 @@ import {
   NoMaterialClassifier,
 } from './modules/materials/materials';
 import { MoodleSnapshotSource } from './modules/materials/moodle-snapshot.source';
+import {
+  DOCUMENT_ANSWERER,
+  DOCUMENT_SEARCH,
+  DocumentChatController,
+  DocumentChatService,
+} from './modules/document-chat/document-chat';
 import { SEARCH_INDEX, SearchController } from './modules/search/search';
 import {
   LANGUAGE_MODEL,
@@ -123,6 +130,7 @@ class ConfigModule {}
     MoodleAdminController,
     SearchController,
     StudyGuideController,
+    DocumentChatController,
     MaterialsController,
     OperationsAdminController,
   ],
@@ -139,6 +147,12 @@ class ConfigModule {}
     CoursesService,
     LmsLinkService,
     StudyGuideService,
+    {
+      provide: DocumentChatService,
+      inject: [DOCUMENT_SEARCH, DOCUMENT_ANSWERER, APP_CONFIG],
+      useFactory: (search, answerer, config: AppConfig) =>
+        new DocumentChatService(search, answerer, config.rag?.minScore ?? 0.6),
+    },
     MaterialsService,
 
     // Adaptadores de persistencia
@@ -172,6 +186,21 @@ class ConfigModule {}
       provide: LANGUAGE_MODEL,
       inject: [APP_CONFIG],
       useFactory: (config: AppConfig) => (config.ai ? new AzureOpenAiModel(config.ai) : new NoLanguageModel()),
+    },
+    // Chat con documentos: Bedrock (base de conocimiento + Nova). Sin configurar, responde que no esta disponible.
+    {
+      provide: DOCUMENT_SEARCH,
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) =>
+        config.rag
+          ? new BedrockDocumentSearch(config.rag)
+          : { retrieve: () => Promise.reject(new Error('RAG sin configurar')), load: async () => null },
+    },
+    {
+      provide: DOCUMENT_ANSWERER,
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) =>
+        config.rag ? new BedrockDocumentAnswerer(config.rag) : { answer: async () => null },
     },
     // La misma IA propone la clasificación del material; sin ella, solo se aplican las reglas.
     {

@@ -59,21 +59,18 @@ export class StudyGuideService {
     const text = question.trim();
     const sources = await this.material.find(text, MAX_SOURCES);
 
-    // Sin fuentes no se responde: la guia no inventa con conocimiento general.
-    if (sources.length === 0) {
-      return {
-        mode,
-        answer:
-          'No encontré ese tema en el material publicado. Prueba con otras palabras o con el nombre de un tema del curso.',
-        generated: false,
-        sources,
-      };
-    }
-
     const generated = await this.model.answer({ question: text, mode, sources });
+
+    // Sin fuentes el modelo solo conversa (saludos, dudas de uso) o avisa que no hay material: no inventa temas.
+    if (sources.length === 0) {
+      return { mode, answer: generated ?? NOT_FOUND, generated: generated !== null, sources };
+    }
     return { mode, answer: generated ?? fromExcerpts(text, mode, sources), generated: generated !== null, sources };
   }
 }
+
+const NOT_FOUND =
+  'No encontré ese tema en el material publicado. Prueba con otras palabras o con el nombre de un tema del curso.';
 
 /** Respuesta sin modelo: solo reordena lo que dice el material, sin agregar nada. */
 function fromExcerpts(question: string, mode: GuideMode, [first, ...rest]: GuideSource[]): string {

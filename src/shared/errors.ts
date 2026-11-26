@@ -1,7 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter } from '@nestjs/common';
 import { Response } from 'express';
 
-export type DomainErrorKind = 'unauthenticated' | 'forbidden' | 'not_found' | 'invalid' | 'conflict';
+export type DomainErrorKind = 'unauthenticated' | 'forbidden' | 'not_found' | 'invalid' | 'conflict' | 'unavailable';
 
 const HTTP_STATUS: Record<DomainErrorKind, number> = {
   unauthenticated: 401,
@@ -9,6 +9,7 @@ const HTTP_STATUS: Record<DomainErrorKind, number> = {
   not_found: 404,
   invalid: 422,
   conflict: 409,
+  unavailable: 503,
 };
 
 /** Error de una regla de negocio. El dominio no conoce HTTP: el filtro lo traduce. */
@@ -35,6 +36,9 @@ export class DomainError extends Error {
   }
   static conflict(code: string, message: string) {
     return new DomainError('conflict', code, message);
+  }
+  static unavailable(code: string, message: string) {
+    return new DomainError('unavailable', code, message);
   }
 }
 

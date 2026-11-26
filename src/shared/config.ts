@@ -23,6 +23,18 @@ export interface AppConfig {
     reasoningEffort: 'minimal' | 'low' | 'medium' | 'high';
     timeoutMs: number;
   } | null;
+  /** Chat con documentos (Amazon Bedrock). Sin RAG_KNOWLEDGE_BASE_ID, la funcion queda apagada. */
+  rag: {
+    region: string;
+    profile: string;
+    knowledgeBaseId: string;
+    modelId: string;
+    /** Puntaje minimo (0 a 1) para considerar que un fragmento se parece a la pregunta. */
+    minScore: number;
+    timeoutMs: number;
+    /** Carpeta local con los documentos (RAG_LOCAL_DIR); se lee antes que S3. */
+    localDir: string;
+  } | null;
 }
 
 const EFFORTS = ['minimal', 'low', 'medium', 'high'] as const;
@@ -61,6 +73,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       maxUploadBytes: Math.floor((Number(env.RESOURCE_MAX_MB) || 20) * 1024 * 1024),
     },
     ai: loadAi(env),
+    rag: loadRag(env),
   };
 }
 
@@ -76,5 +89,20 @@ function loadAi(env: NodeJS.ProcessEnv): AppConfig['ai'] {
     model: env.OPENAI_MODEL?.trim() || 'gpt-5-mini',
     reasoningEffort: EFFORTS.includes(effort) ? effort : 'minimal',
     timeoutMs: Number(env.OPENAI_TIMEOUT_MS) || 30000,
+  };
+}
+
+function loadRag(env: NodeJS.ProcessEnv): AppConfig['rag'] {
+  const knowledgeBaseId = env.RAG_KNOWLEDGE_BASE_ID?.trim();
+  if (!knowledgeBaseId) return null;
+
+  return {
+    region: env.RAG_AWS_REGION?.trim() || env.AWS_REGION?.trim() || 'us-east-2',
+    profile: env.RAG_AWS_PROFILE?.trim() ?? '',
+    knowledgeBaseId,
+    modelId: env.RAG_MODEL_ID?.trim() || 'us.amazon.nova-lite-v1:0',
+    minScore: Number(env.RAG_MIN_SCORE) || 0.6,
+    timeoutMs: Number(env.RAG_TIMEOUT_MS) || 30000,
+    localDir: resolve(env.RAG_LOCAL_DIR?.trim() || '../DOCUMENTOS_RAG'),
   };
 }
