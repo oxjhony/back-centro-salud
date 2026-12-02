@@ -94,7 +94,7 @@ function loadRag(env: NodeJS.ProcessEnv): AppConfig['rag'] {
     profile: env.RAG_AWS_PROFILE?.trim() ?? '',
     knowledgeBaseId,
     modelId: env.RAG_MODEL_ID?.trim() || 'us.amazon.nova-lite-v1:0',
-    minScore: Number(env.RAG_MIN_SCORE) || 0.6,
+    minScore: Number(env.RAG_MIN_SCORE) || 0.58,
     timeoutMs: Number(env.RAG_TIMEOUT_MS) || 30000,
     localDir: resolve(env.RAG_LOCAL_DIR?.trim() || '../DOCUMENTOS_RAG'),
   };
