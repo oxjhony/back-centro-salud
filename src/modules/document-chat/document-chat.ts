@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, Post, Res, StreamableFile } from '@nestjs/common';
 import { Response } from 'express';
 import { createReadStream } from 'node:fs';
-import { IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsString, MaxLength, MinLength } from 'class-validator';
 import { DomainError } from '../../shared/errors';
 import { Permission } from '../identity/domain/permissions';
 import { RequirePermissions } from '../identity/http/access';
@@ -85,30 +85,9 @@ export interface DocumentChatAnswer {
   documents: FoundDocument[];
 }
 
-/** Un paso del proceso, para el cuadro de depuración. */
-export interface TraceEvent {
-  /** Milisegundos desde que empezó la pregunta. */
-  at: number;
-  /** Milisegundos que pasaron desde el paso anterior. */
-  ms: number;
-  step: string;
-  detail?: string;
-}
-
-/** Bitácora de una pregunta: qué hizo el servidor y cuánto tardó en cada paso. */
-export class ChatTrace {
-  readonly events: TraceEvent[] = [];
-  readonly createdAt = Date.now();
-  private last = this.createdAt;
-
-  add(step: string, detail?: string): void {
-    const now = Date.now();
-    this.events.push({ at: now - this.createdAt, ms: now - this.last, step, detail });
-    this.last = now;
-  }
-}
-
 const MAX_CHUNKS = 5;
+/** Se piden algunos de más para reponer los que se descartan por ser del índice del libro. */
+const RETRIEVED_CHUNKS = 10;
 const MAX_DOCUMENTS = 3;
 const MAX_QUOTE = 280;
 
@@ -128,52 +107,24 @@ export class DocumentChatService {
     return this.search.pdfPath?.(fileName) ?? null;
   }
 
-  async ask(question: string, trace: ChatTrace = new ChatTrace()): Promise<DocumentChatAnswer> {
+  async ask(question: string): Promise<DocumentChatAnswer> {
     const text = question.trim();
-    trace.add('Pregunta recibida', `${text.length} caracteres`);
-
-    trace.add('Buscando fragmentos en la base de conocimiento (Bedrock Retrieve)…');
-    let retrieved: RetrievedChunk[];
-    try {
-      retrieved = await this.search.retrieve(text, MAX_CHUNKS);
-    } catch (error) {
-      trace.add('FALLÓ la búsqueda', (error as Error).name);
-      throw error;
-    }
-    const chunks = retrieved.filter((chunk) => chunk.score >= this.minScore);
-    const best = retrieved.length > 0 ? Math.max(...retrieved.map((c) => c.score)).toFixed(2) : '-';
-    trace.add(
-      'Búsqueda lista',
-      `${retrieved.length} fragmentos, ${chunks.length} con puntaje ≥ ${this.minScore} (mejor: ${best})`,
-    );
-    if (chunks.length === 0) {
-      trace.add('Ningún fragmento es lo bastante cercano: respuesta «no encontrado»');
-      return notFound();
-    }
+    const retrieved = await this.search.retrieve(text, RETRIEVED_CHUNKS);
+    const content = retrieved.filter((chunk) => !isIndex(chunk.text));
+    const chunks = content.filter((chunk) => chunk.score >= this.minScore).slice(0, MAX_CHUNKS);
+    if (chunks.length === 0) return notFound();
 
     const fragments = chunks.map((chunk, i) => ({ number: i + 1, fileName: chunk.fileName, text: chunk.text }));
-    trace.add('Consultando al modelo para redactar la respuesta…', `${fragments.length} fragmentos`);
     const verdict = await this.model.answer(text, fragments);
-    trace.add(
-      verdict ? 'El modelo respondió' : 'El modelo no respondió o devolvió un formato inválido: se usarán extractos',
-      verdict ? `encontrado=${verdict.found}, ${verdict.evidence.length} citas` : undefined,
-    );
     if (verdict && !verdict.found) return notFound();
 
     // Los textos completos se cargan una sola vez por documento.
     const texts = new Map<string, string>();
     for (const chunk of chunks) {
       if (texts.has(chunk.documentId) || texts.size >= MAX_DOCUMENTS) continue;
-      const source = this.search.source?.(chunk.documentId) ?? 'S3';
-      trace.add(source === 'S3' ? 'Descargando el documento completo de S3…' : `Leyendo el documento desde ${source}…`, chunk.fileName);
       const full = await this.search.load(chunk.documentId);
-      trace.add(
-        full === null ? 'No se pudo leer el documento' : source === 'S3' ? 'Documento descargado' : 'Documento leído',
-        full === null ? chunk.fileName : `${full.length} caracteres`,
-      );
       if (full !== null) texts.set(chunk.documentId, full);
     }
-    trace.add('Ubicando las citas dentro de los documentos…');
 
     const marks = new Map<string, Highlight[]>();
     const locations: Location[] = [];
@@ -203,10 +154,7 @@ export class DocumentChatService {
         if (range) mark(chunk, range, clip(chunk.text));
       }
     }
-    if (marks.size === 0) {
-      trace.add('No se pudo ubicar ninguna cita en los textos: respuesta «no encontrado»');
-      return notFound();
-    }
+    if (marks.size === 0) return notFound();
 
     const documents: FoundDocument[] = [];
     for (const [documentId, full] of texts) {
@@ -231,7 +179,6 @@ export class DocumentChatService {
     locations.forEach((location, i) => {
       if (!cites.has(fragmentOf[i])) cites.set(fragmentOf[i], where.findIndex((w) => sameSpot(w, location)) + 1);
     });
-    trace.add('Respuesta lista', `${documents.length} documentos, ${where.length} ubicaciones`);
     return {
       found: true,
       answer: verdict?.answer ? renumber(verdict.answer, cites) : fromExcerpts(locations),
@@ -290,6 +237,11 @@ function uniqueLocations(locations: Location[]): Location[] {
   });
 }
 
+/** Página del índice de un libro («Diagnóstico ........ 78»): nombra los temas pero no los explica. */
+export function isIndex(text: string): boolean {
+  return (text.match(/\.{4,}/g) ?? []).length >= 3;
+}
+
 function isPdf(documentId: string): boolean {
   return /\.pdf$/i.test(documentId);
 }
@@ -307,36 +259,20 @@ class AskInput {
   @MinLength(3)
   @MaxLength(500)
   question!: string;
-
-  /** Identificador que elige el navegador para consultar la bitácora mientras la respuesta se prepara. */
-  @IsOptional()
-  @Matches(/^[A-Za-z0-9-]{8,64}$/)
-  traceId?: string;
 }
-
-/** El cuadro de depuración solo existe fuera de producción: la bitácora muestra detalles internos. */
-const DEBUG = process.env.NODE_ENV !== 'production';
-const TRACE_TTL_MS = 10 * 60 * 1000;
-const TRACE_LIMIT = 200;
 
 /** Chat con los documentos cargados: responde, dice dónde está la información y la subraya. */
 @Controller('document-chat')
 export class DocumentChatController {
-  private readonly traces = new Map<string, ChatTrace>();
-
   constructor(private readonly chat: DocumentChatService) {}
 
   @Post('ask')
   @HttpCode(200)
   @RequirePermissions(Permission.StudyGuide)
   async ask(@Body() input: AskInput) {
-    const trace = new ChatTrace();
-    if (DEBUG && input.traceId) this.remember(input.traceId, trace);
     try {
-      const answer = await this.chat.ask(input.question, trace);
-      return DEBUG ? { ...answer, trace: trace.events } : answer;
+      return await this.chat.ask(input.question);
     } catch (error) {
-      trace.add('Terminó con error', (error as Error).name);
       if (error instanceof DomainError) throw error;
       throw DomainError.unavailable('document_chat_unavailable', 'El asistente de documentos no está disponible en este momento.');
     }
@@ -354,20 +290,5 @@ export class DocumentChatController {
       'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(name)}`,
     });
     return new StreamableFile(createReadStream(path), { type: 'application/pdf' });
-  }
-
-  /** Pasos que lleva una pregunta en curso; el navegador lo consulta cada poco mientras espera. */
-  @Get('trace/:id')
-  @RequirePermissions(Permission.StudyGuide)
-  progress(@Param('id') id: string): { events: TraceEvent[] } {
-    return { events: DEBUG ? (this.traces.get(id)?.events ?? []) : [] };
-  }
-
-  private remember(id: string, trace: ChatTrace): void {
-    const now = Date.now();
-    for (const [key, old] of this.traces) {
-      if (now - old.createdAt > TRACE_TTL_MS || this.traces.size >= TRACE_LIMIT) this.traces.delete(key);
-    }
-    this.traces.set(id, trace);
   }
 }

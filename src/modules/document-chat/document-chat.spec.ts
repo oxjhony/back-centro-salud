@@ -4,6 +4,7 @@ import {
   DocumentChatService,
   DocumentSearch,
   ModelAnswer,
+  isIndex,
   NOT_FOUND,
   RetrievedChunk,
   renumber,
@@ -185,6 +186,17 @@ describe('DocumentChatService', () => {
     expect(result.found).toBe(true);
     expect(result.generated).toBe(false);
     expect(result.answer).toContain('5. Metas de control');
+  });
+
+  it('descarta los fragmentos del índice aunque sean los más cercanos', async () => {
+    const index = 'Síntomas ........ 115\nDiagnóstico ........ 116\nFactores ........ 122';
+    const real = 'La HbA1c debe ser menor de 7 % en la mayoría de los adultos.';
+    expect(isIndex(index)).toBe(true);
+    expect(isIndex(real)).toBe(false);
+
+    const result = await service([chunk(0.9, index), chunk(0.7, real)], null).ask('HbA1c');
+    expect(result.locations.map((l) => l.section)).toEqual(['5. Metas de control']);
+    expect((await service([chunk(0.9, index)], null).ask('HbA1c')).found).toBe(false);
   });
 
   it('no encuentra nada si el modelo dice que no está o el puntaje es bajo', async () => {

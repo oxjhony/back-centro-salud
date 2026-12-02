@@ -85,7 +85,8 @@ export async function readPdf(data: Uint8Array, title: string): Promise<PdfText>
         const line = kept[i];
         const previous = lines[lines.length - 1];
         if (DOT_LEADERS.test(line)) {
-          lines.push({ heading: false, text: line });
+          // El índice se omite: una cita debe ubicarse donde se explica el tema, no donde se enumera.
+          continue;
         } else if (CHAPTER.test(line)) {
           // El título del capítulo puede ir antes o después de «CAPÍTULO I».
           const parts: string[] = [];
