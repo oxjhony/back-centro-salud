@@ -60,3 +60,11 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # Copias locales de la configuracion
 env
+
+# Scripts locales del entorno de desarrollo
+iniciar-todo.bat
+iniciar-todo.ps1
+entorno.ps1
+probar-todo.ps1
+preparar-entorno.bat
+preparar-entorno.ps1
