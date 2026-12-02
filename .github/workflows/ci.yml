@@ -1,0 +1,72 @@
+# Integración continua de la API: tipos, análisis estático, pruebas e imagen.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=es-CO
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      # Base descartable de esta corrida: no son credenciales de ningún ambiente.
+      DATABASE_TEST_URL: postgresql://cvsp_app:ci_app@127.0.0.1:5432/cvsp_test
+      DATABASE_TEST_MIGRATION_URL: postgresql://cvsp_owner:ci_owner@127.0.0.1:5432/cvsp_test
+      DATABASE_APP_ROLE: cvsp_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Tipos
+        run: npx tsc --noEmit -p tsconfig.json
+      - name: Análisis estático
+        # El formato (prettier) no se revisa aquí y las variables sin uso solo se informan.
+        run: >-
+          npx eslint "src/**/*.ts" "test/**/*.ts"
+          --rule "prettier/prettier: off" --rule "@typescript-eslint/no-unused-vars: warn"
+      - name: Pruebas unitarias
+        run: npm test
+      - name: Roles y base de pruebas
+        env:
+          PGPASSWORD: ci
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE cvsp_owner LOGIN PASSWORD 'ci_owner';
+          CREATE ROLE cvsp_app   LOGIN PASSWORD 'ci_app';
+          CREATE DATABASE cvsp_test OWNER cvsp_owner;
+          SQL
+      - name: Pruebas de extremo a extremo (aplican, revierten y reaplican las migraciones)
+        run: npm run test:e2e
+      - name: Dependencias de producción
+        run: npm audit --omit=dev --audit-level=critical
+        continue-on-error: true
+
+  imagen:
+    needs: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir la imagen (no se publica)
+        run: docker build -t cvsp-api:${{ github.sha }} .
