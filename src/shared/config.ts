@@ -8,6 +8,8 @@ export const APP_CONFIG = Symbol('APP_CONFIG');
 export interface AppConfig {
   port: number;
   production: boolean;
+  /** Documentacion OpenAPI en /docs. Por defecto, encendida salvo en produccion (SWAGGER_ENABLED la fuerza). */
+  docs: boolean;
   databaseUrl: string;
   frontendOrigins: string[];
   session: { secret: string; ttlSeconds: number };
@@ -48,6 +50,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     port: Number(env.PORT) || 3000,
     production: env.NODE_ENV === 'production',
+    docs: env.SWAGGER_ENABLED?.trim() ? env.SWAGGER_ENABLED.trim() === 'true' : env.NODE_ENV !== 'production',
     databaseUrl: required(env, 'DATABASE_URL'),
     frontendOrigins: (env.FRONTEND_ORIGIN || 'http://localhost:4200').split(',').map((o) => o.trim()),
     session: {

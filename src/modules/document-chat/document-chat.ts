@@ -1,7 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, Post, Res, StreamableFile } from '@nestjs/common';
 import { Response } from 'express';
 import { createReadStream } from 'node:fs';
+import { ApiBody, ApiOkResponse, ApiOperation, ApiParam, ApiProduces, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { IsString, MaxLength, MinLength } from 'class-validator';
+import { ApiDomainError, ApiSession, ApiValidation } from '../../shared/swagger';
 import { DomainError } from '../../shared/errors';
 import { Permission } from '../identity/domain/permissions';
 import { RequirePermissions } from '../identity/http/access';
@@ -255,13 +257,89 @@ function fromExcerpts(locations: Location[]): string {
 }
 
 class AskInput {
+  @ApiProperty({ example: '¿Cuáles son los criterios diagnósticos de la depresión mayor?', minLength: 3, maxLength: 500 })
   @IsString()
   @MinLength(3)
   @MaxLength(500)
   question!: string;
 }
 
+// ------------------------------------------------------------------------- Modelos de respuesta
+
+class HighlightDto {
+  @ApiProperty({ example: 1520, description: 'Posición inicial (carácter) dentro de `text`.' })
+  start: number;
+
+  @ApiProperty({ example: 1785, description: 'Posición final (exclusiva) dentro de `text`.' })
+  end: number;
+
+  @ApiProperty({ nullable: true, example: 'Diagnóstico', description: 'Sección del documento donde cae el subrayado.' })
+  section: string | null;
+}
+
+class FoundDocumentDto {
+  @ApiProperty({ example: 'guia-depresion.md', description: 'Nombre del archivo.' })
+  name: string;
+
+  @ApiProperty({ example: 'Guía de práctica clínica: depresión' })
+  title: string;
+
+  @ApiProperty({ description: 'Texto completo del documento, para mostrarlo con los subrayados.' })
+  text: string;
+
+  @ApiProperty({ example: 0.71, description: 'Puntaje de similitud (0 a 1) del mejor fragmento.' })
+  score: number;
+
+  @ApiProperty({ type: [HighlightDto] })
+  highlights: HighlightDto[];
+}
+
+class LocationDto {
+  @ApiProperty({ example: 'guia-depresion.pdf', description: 'Nombre del archivo (sirve para `GET /document-chat/files/{name}`).' })
+  document: string;
+
+  @ApiProperty({ example: 'Guía de práctica clínica: depresión' })
+  title: string;
+
+  @ApiProperty({ nullable: true, example: 'Diagnóstico' })
+  section: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 78, description: 'Página impresa donde está la cita. Solo PDF.' })
+  page?: number | null;
+
+  @ApiPropertyOptional({ example: 92, description: 'Página del visor (para abrir el PDF con `#page=`). Solo PDF.' })
+  pdfPage?: number;
+
+  @ApiProperty({ description: 'Cita textual (hasta 280 caracteres).' })
+  quote: string;
+}
+
+class DocumentChatAnswerDto {
+  @ApiProperty({ description: 'false si no se encontró información pertinente en los documentos.' })
+  found: boolean;
+
+  @ApiProperty({
+    description: 'Respuesta. Las citas `[n]` remiten a `locations[n-1]`.',
+    example: 'Se requieren al menos cinco síntomas durante dos semanas [1].',
+  })
+  answer: string;
+
+  @ApiProperty({ description: 'true si la redactó el modelo; false si son extractos tal cual.' })
+  generated: boolean;
+
+  @ApiProperty({ type: [LocationDto], description: 'Dónde está la información: documento, sección, página y cita.' })
+  locations: LocationDto[];
+
+  @ApiProperty({
+    type: [FoundDocumentDto],
+    description: 'Hasta 3 documentos de texto completos con los pasajes subrayados. Los PDF no se incluyen: se abren con su página.',
+  })
+  documents: FoundDocumentDto[];
+}
+
 /** Chat con los documentos cargados: responde, dice dónde está la información y la subraya. */
+@ApiTags('Chat con documentos')
+@ApiSession(Permission.StudyGuide)
 @Controller('document-chat')
 export class DocumentChatController {
   constructor(private readonly chat: DocumentChatService) {}
@@ -269,6 +347,17 @@ export class DocumentChatController {
   @Post('ask')
   @HttpCode(200)
   @RequirePermissions(Permission.StudyGuide)
+  @ApiOperation({
+    summary: 'Preguntar a los documentos',
+    description:
+      'Búsqueda semántica en la base de conocimiento (Amazon Bedrock) y respuesta redactada solo con los fragmentos ' +
+      'encontrados. Indica dónde está la información y la subraya. Si nada supera el puntaje mínimo (`RAG_MIN_SCORE`), ' +
+      'responde `found: false`.',
+  })
+  @ApiBody({ type: AskInput })
+  @ApiOkResponse({ type: DocumentChatAnswerDto })
+  @ApiValidation()
+  @ApiDomainError(503, 'El asistente no está configurado o Bedrock no respondió (`document_chat_unavailable`).')
   async ask(@Body() input: AskInput) {
     try {
       return await this.chat.ask(input.question);
@@ -281,6 +370,16 @@ export class DocumentChatController {
   /** Entrega un PDF de la carpeta local para abrirlo en otra pestaña (la sesión viaja en la cookie). */
   @Get('files/:name')
   @RequirePermissions(Permission.StudyGuide)
+  @ApiParam({ name: 'name', example: 'guia-depresion.pdf', description: 'Nombre del PDF, tal como aparece en `locations[].document`.' })
+  @ApiOperation({
+    summary: 'Abrir un PDF de la base de conocimiento',
+    description:
+      'Entrega el PDF de la carpeta local (`RAG_LOCAL_DIR`) para verlo en el navegador (`Content-Disposition: inline`). ' +
+      'Se puede abrir en otra pestaña con `#page=<pdfPage>`.',
+  })
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({ description: 'El PDF.', schema: { type: 'string', format: 'binary' } })
+  @ApiDomainError(404, 'Ese documento no está disponible (`documento_no_encontrado`).')
   file(@Param('name') name: string, @Res({ passthrough: true }) response: Response): StreamableFile {
     const path = this.chat.pdfPath(name);
     if (!path) throw DomainError.notFound('documento_no_encontrado', 'Ese documento no está disponible.');

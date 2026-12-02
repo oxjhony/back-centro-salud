@@ -1,5 +1,7 @@
 import { Body, Controller, HttpCode, Inject, Injectable, Post } from '@nestjs/common';
+import { ApiBody, ApiOkResponse, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { ApiSession, ApiValidation } from '../../shared/swagger';
 import { Permission } from '../identity/domain/permissions';
 import { RequirePermissions } from '../identity/http/access';
 
@@ -86,16 +88,51 @@ function fromExcerpts(question: string, mode: GuideMode, [first, ...rest]: Guide
 }
 
 class AskInput {
+  @ApiProperty({ example: '¿Qué es la atención primaria en salud?', minLength: 3, maxLength: 500 })
   @IsString()
   @MinLength(3)
   @MaxLength(500)
   question!: string;
 
+  @ApiProperty({
+    enum: GUIDE_MODES,
+    example: 'ask',
+    description: 'ask: responder la pregunta. explain: explicar el tema. quiz: proponer preguntas de repaso.',
+  })
   @IsIn(GUIDE_MODES)
   mode!: GuideMode;
 }
 
+class GuideSourceDto {
+  @ApiProperty({ enum: ['initiatives', 'resources', 'courses'] })
+  type: string;
+
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  title: string;
+
+  @ApiProperty({ description: 'Fragmento del material que respalda la respuesta.' })
+  excerpt: string;
+}
+
+class GuideAnswerDto {
+  @ApiProperty({ enum: GUIDE_MODES })
+  mode: string;
+
+  @ApiProperty()
+  answer: string;
+
+  @ApiProperty({ description: 'true si la redactó el modelo de lenguaje; false si es un texto armado con los extractos.' })
+  generated: boolean;
+
+  @ApiProperty({ type: [GuideSourceDto], description: 'Hasta 4 materiales publicados usados como fuente. Vacío si no se encontró nada.' })
+  sources: GuideSourceDto[];
+}
+
 /** Guia de estudio con IA (Especificacion v1.1, seccion 11): solo para quien tiene el permiso. */
+@ApiTags('Guía de estudio')
 @Controller('study-guide')
 export class StudyGuideController {
   constructor(private readonly guide: StudyGuideService) {}
@@ -103,6 +140,16 @@ export class StudyGuideController {
   @Post('ask')
   @HttpCode(200)
   @RequirePermissions(Permission.StudyGuide)
+  @ApiSession(Permission.StudyGuide)
+  @ApiOperation({
+    summary: 'Preguntar a la guía de estudio',
+    description:
+      'Busca en el material publicado (iniciativas, recursos y cursos) y redacta la respuesta solo con esas fuentes ' +
+      '(Amazon Bedrock). Sin modelo configurado responde con los extractos. Sin fuentes avisa que no encontró el tema.',
+  })
+  @ApiBody({ type: AskInput })
+  @ApiOkResponse({ type: GuideAnswerDto })
+  @ApiValidation()
   ask(@Body() input: AskInput) {
     return this.guide.ask(input.question, input.mode);
   }
