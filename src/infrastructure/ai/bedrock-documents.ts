@@ -70,7 +70,10 @@ export class BedrockDocumentSearch implements DocumentSearch {
       const uri = hit.location?.s3Location?.uri;
       const text = hit.content?.text;
       if (!uri || !text) continue;
-      chunks.push({ documentId: uri, fileName: uri.split('/').pop() ?? uri, text, score: hit.score ?? 0 });
+      // Un libro largo se indexa en partes («01-libro.pdf», «02-libro.pdf»): para el lector es un solo documento.
+      const local = this.localPath(uri);
+      const documentId = local ? `s3://local/${basename(local)}` : uri;
+      chunks.push({ documentId, fileName: basename(documentId), text, score: hit.score ?? 0 });
     }
     return chunks;
   }
