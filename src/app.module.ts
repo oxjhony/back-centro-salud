@@ -1,3 +1,4 @@
+import { DataSource } from 'typeorm';
 import { Global, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
@@ -15,6 +16,7 @@ import { PgStudyMaterial } from './infrastructure/database/repositories/pg-study
 import { PgTaxonomyRepository } from './infrastructure/database/repositories/pg-taxonomy.repository';
 import { PgUserRepository } from './infrastructure/database/repositories/pg-user.repository';
 import { BULK_ACCOUNTS } from './infrastructure/identity/bulk-accounts';
+import { CredentialIdentityProvider } from './infrastructure/identity/credential-identity.provider';
 import { DEV_ACCOUNTS } from './infrastructure/identity/dev-accounts';
 import { LocalIdentityProvider } from './infrastructure/identity/local-identity.provider';
 import { MoodleWsGateway } from './infrastructure/moodle/moodle-ws.gateway';
@@ -172,8 +174,12 @@ class ConfigModule {}
     // Adaptadores de sistemas externos
     {
       provide: IDENTITY_PROVIDER,
-      inject: [APP_CONFIG],
-      useFactory: (config: AppConfig) => new LocalIdentityProvider([...DEV_ACCOUNTS, ...BULK_ACCOUNTS], config.identity.localPassword),
+      inject: [APP_CONFIG, DataSource],
+      useFactory: (config: AppConfig, dataSource: DataSource) =>
+        new CredentialIdentityProvider(
+          dataSource,
+          new LocalIdentityProvider([...DEV_ACCOUNTS, ...BULK_ACCOUNTS], config.identity.localPassword),
+        ),
     },
     {
       provide: MOODLE_GATEWAY,
