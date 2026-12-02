@@ -79,7 +79,7 @@ export async function createHarness(): Promise<Harness> {
     .useValue(moodle)
     .overrideProvider(IDENTITY_PROVIDER)
     .useValue(new LocalIdentityProvider(identities, PASSWORD))
-    // Las pruebas nunca llaman a Azure: la guia responde con los extractos.
+    // Las pruebas nunca llaman a Bedrock: la guia responde con los extractos.
     .overrideProvider(LANGUAGE_MODEL)
     .useValue(new NoLanguageModel())
     .overrideProvider(MATERIAL_CLASSIFIER)

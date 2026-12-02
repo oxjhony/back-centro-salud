@@ -52,8 +52,8 @@ import { AUDIT_LOG, INTEGRATION_LOG } from './modules/operations/ports';
 import { FILE_STORAGE, RESOURCE_REPOSITORY } from './modules/resources/application/ports';
 import { ResourcesService } from './modules/resources/application/resources.service';
 import { PublicResourcesController, ResourcesController } from './modules/resources/http/resources.controller';
-import { AzureOpenAiClassifier } from './infrastructure/ai/azure-openai.classifier';
-import { AzureOpenAiModel } from './infrastructure/ai/azure-openai.model';
+import { BedrockClassifier } from './infrastructure/ai/bedrock-classifier';
+import { BedrockLanguageModel } from './infrastructure/ai/bedrock-guide';
 import { BedrockDocumentAnswerer, BedrockDocumentSearch } from './infrastructure/ai/bedrock-documents';
 import {
   MATERIAL_CLASSIFIER,
@@ -181,11 +181,12 @@ class ConfigModule {}
       useFactory: (config: AppConfig) =>
         new MoodleWsGateway(config.moodle.baseUrl, config.moodle.token, config.moodle.timeoutMs),
     },
-    // Azure OpenAI redacta las respuestas de la guia; sin configurarlo, responde con los extractos.
+    // Bedrock redacta las respuestas de la guia; sin configurarlo, responde con los extractos.
     {
       provide: LANGUAGE_MODEL,
       inject: [APP_CONFIG],
-      useFactory: (config: AppConfig) => (config.ai ? new AzureOpenAiModel(config.ai) : new NoLanguageModel()),
+      useFactory: (config: AppConfig) => (
+        config.ai ? new BedrockLanguageModel({ ...config.ai, modelId: config.ai.guideModelId }) : new NoLanguageModel()),
     },
     // Chat con documentos: Bedrock (base de conocimiento + Nova). Sin configurar, responde que no esta disponible.
     {
@@ -206,7 +207,8 @@ class ConfigModule {}
     {
       provide: MATERIAL_CLASSIFIER,
       inject: [APP_CONFIG],
-      useFactory: (config: AppConfig) => (config.ai ? new AzureOpenAiClassifier(config.ai) : new NoMaterialClassifier()),
+      useFactory: (config: AppConfig) => (
+        config.ai ? new BedrockClassifier({ ...config.ai, modelId: config.ai.classifierModelId }) : new NoMaterialClassifier()),
     },
     // Copia del aula analizada en la semana 7, mientras no haya acceso al Moodle institucional.
     { provide: MATERIAL_SOURCE, useClass: MoodleSnapshotSource },

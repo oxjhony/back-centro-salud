@@ -15,19 +15,22 @@ import {
 } from '../../modules/document-chat/document-chat';
 import { PageStart, pageAt, readPdf, titleFromFileName } from './pdf-text';
 
-export interface BedrockSettings {
+export interface BedrockConnection {
   region: string;
   /** Perfil de ~/.aws/config. Vacío = la cadena normal de credenciales (variables, rol, etc.). */
   profile: string;
+  timeoutMs: number;
+}
+
+export interface BedrockSettings extends BedrockConnection {
   knowledgeBaseId: string;
   /** Modelo o perfil de inferencia de Bedrock, por ejemplo us.amazon.nova-lite-v1:0. */
   modelId: string;
-  timeoutMs: number;
   /** Carpeta con los documentos en este equipo; se lee primero y S3 queda de respaldo. Vacío = siempre S3. */
   localDir?: string;
 }
 
-function clientConfig(settings: BedrockSettings) {
+export function clientConfig(settings: BedrockConnection) {
   return {
     region: settings.region,
     credentials: fromNodeProviderChain(settings.profile ? { profile: settings.profile } : {}),

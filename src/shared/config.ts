@@ -15,14 +15,8 @@ export interface AppConfig {
   moodle: { baseUrl: string; token: string; timeoutMs: number };
   /** Archivos de los recursos. En desarrollo, una carpeta local; en produccion, almacenamiento de objetos. */
   storage: { dir: string; maxUploadBytes: number };
-  /** Modelo de lenguaje de la guia de estudio. Sin clave o sin URL, la guia responde con extractos. */
-  ai: {
-    endpoint: string;
-    apiKey: string;
-    model: string;
-    reasoningEffort: 'minimal' | 'low' | 'medium' | 'high';
-    timeoutMs: number;
-  } | null;
+  /** Guia de estudio y clasificador (Amazon Bedrock). Sin configurar: extractos y solo reglas. */
+  ai: { region: string; profile: string; guideModelId: string; classifierModelId: string; timeoutMs: number } | null;
   /** Chat con documentos (Amazon Bedrock). Sin RAG_KNOWLEDGE_BASE_ID, la funcion queda apagada. */
   rag: {
     region: string;
@@ -36,8 +30,6 @@ export interface AppConfig {
     localDir: string;
   } | null;
 }
-
-const EFFORTS = ['minimal', 'low', 'medium', 'high'] as const;
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name]?.trim();
@@ -78,17 +70,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 }
 
 function loadAi(env: NodeJS.ProcessEnv): AppConfig['ai'] {
-  const endpoint = env.OPENAI_API_BASE_URL?.trim();
-  const apiKey = env.OPENAI_API_KEY?.trim();
-  if (!endpoint || !apiKey) return null;
+  // Comparte la cuenta y la region con el chat: si el chat esta configurado, esto tambien.
+  const guide = env.AI_GUIDE_MODEL_ID?.trim();
+  const classifier = env.AI_CLASSIFIER_MODEL_ID?.trim();
+  if (!guide && !classifier && !env.RAG_KNOWLEDGE_BASE_ID?.trim()) return null;
 
-  const effort = env.OPENAI_REASONING_EFFORT?.trim() as (typeof EFFORTS)[number];
   return {
-    endpoint,
-    apiKey,
-    model: env.OPENAI_MODEL?.trim() || 'gpt-5-mini',
-    reasoningEffort: EFFORTS.includes(effort) ? effort : 'minimal',
-    timeoutMs: Number(env.OPENAI_TIMEOUT_MS) || 30000,
+    region: env.RAG_AWS_REGION?.trim() || env.AWS_REGION?.trim() || 'us-east-2',
+    profile: env.RAG_AWS_PROFILE?.trim() ?? '',
+    // Nova Pro se cine mejor a las fuentes; Nova 2 Lite clasifica mejor y mas rapido.
+    guideModelId: guide || 'us.amazon.nova-pro-v1:0',
+    classifierModelId: classifier || 'us.amazon.nova-2-lite-v1:0',
+    timeoutMs: Number(env.AI_TIMEOUT_MS) || 30000,
   };
 }
 
